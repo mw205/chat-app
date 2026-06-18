@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Polling Chat App</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS v4 Browser Build -->
+    <script src="https://unpkg.com/@tailwindcss/browser@4"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+
+<body
+    class="bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+    <div
+        class="bg-slate-900/60 backdrop-blur-xl border border-white/10 rounded-3xl w-full max-w-md h-[700px] flex flex-col shadow-2xl overflow-hidden transition-all duration-300">
+
+        <!-- Header -->
+        <header class="p-5 border-b border-white/10 bg-white/5">
+            <h1 class="text-xl font-bold bg-gradient-to-r from-indigo-300 to-indigo-500 bg-clip-text text-transparent">
+                Real-Time Polling Chat
+            </h1>
+            <p id="status-indicator" class="text-xs text-slate-400 mt-0.5">Mode: Polling Disabled</p>
+        </header>
+
+        <!-- Configuration Panel (Users & Polling) -->
+        <section class="p-4 bg-black/20 border-b border-white/10 flex flex-col gap-3">
+            <div class="flex gap-3">
+                <div class="flex-1 flex flex-col gap-1">
+                    <label for="username" class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">My
+                        Name</label>
+                    <input type="text" id="username"
+                        class="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                        value="Alice">
+                </div>
+                <div class="flex-1 flex flex-col gap-1">
+                    <label for="reciever" class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Chat
+                        With</label>
+                    <input type="text" id="reciever"
+                        class="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                        value="Bob">
+                </div>
+            </div>
+
+            <!-- Mode Selector -->
+            <div class="flex bg-black/30 border border-white/10 rounded-xl p-1 relative">
+                <div class="flex-1 text-center">
+                    <input type="radio" name="pollingMode" id="mode-off" value="off" class="hidden peer" checked>
+                    <label for="mode-off"
+                        class="block py-2 text-xs font-semibold text-slate-400 cursor-pointer rounded-lg peer-checked:text-white peer-checked:bg-indigo-600 peer-checked:shadow-lg peer-checked:shadow-indigo-600/30 transition-all">
+                        No Poll
+                    </label>
+                </div>
+                <div class="flex-1 text-center">
+                    <input type="radio" name="pollingMode" id="mode-short" value="short" class="hidden peer">
+                    <label for="mode-short"
+                        class="block py-2 text-xs font-semibold text-slate-400 cursor-pointer rounded-lg peer-checked:text-white peer-checked:bg-indigo-600 peer-checked:shadow-lg peer-checked:shadow-indigo-600/30 transition-all">
+                        Short Poll
+                    </label>
+                </div>
+                <div class="flex-1 text-center">
+                    <input type="radio" name="pollingMode" id="mode-long" value="long" class="hidden peer">
+                    <label for="mode-long"
+                        class="block py-2 text-xs font-semibold text-slate-400 cursor-pointer rounded-lg peer-checked:text-white peer-checked:bg-indigo-600 peer-checked:shadow-lg peer-checked:shadow-indigo-600/30 transition-all">
+                        Long Poll
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <!-- Message list -->
+        <main class="flex-1 p-5 overflow-y-auto flex flex-col gap-4 scroll-smooth" id="messages-container">
+            <div
+                class="self-center text-[10px] text-slate-400 bg-white/5 px-3 py-1 rounded-full border border-white/10">
+                Welcome to the chat room! Select a polling mode to sync.
+            </div>
+        </main>
+
+        <!-- Input footer -->
+        <footer class="p-4 border-t border-white/10 bg-white/5">
+            <form class="flex gap-3" id="chat-form" onsubmit="event.preventDefault();">
+                <input type="text" id="message-input"
+                    class="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                    placeholder="Type your message..." autocomplete="off">
+                <button type="submit" id="send-btn"
+                    class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold text-sm rounded-xl px-5 py-3 shadow-lg shadow-indigo-600/20 transition-all">
+                    Send
+                </button>
+            </form>
+        </footer>
+    </div>
+
+    <script>
+        let lastTimestamp = 0;
+        const messagesContainer = document.getElementById('messages-container');
+        const statusIndicator = document.getElementById('status-indicator');
+        const usernameInput = document.getElementById('username');
+        const recieverInput = document.getElementById('reciever');
+        const messageInput = document.getElementById('message-input');
+        const sendButton = document.getElementById('send-btn');
+        const chatForm = document.getElementById('chat-form');
+
+        // UI Rendering
+        function displayMessages(newMessages) {
+            if (!newMessages || newMessages.length === 0) return;
+
+            const myUser = usernameInput.value.trim().toLowerCase();
+
+            newMessages.forEach(msg => {
+                // Prevent duplicate renders
+                if (msg.timestamp <= lastTimestamp) return;
+                lastTimestamp = Math.max(lastTimestamp, msg.timestamp);
+
+                const isMe = msg.sender.trim().toLowerCase() === myUser;
+
+                const bubble = document.createElement('div');
+                bubble.className = `max-w-[75%] px-4 py-3 rounded-2xl text-sm relative transition-all duration-350 ease-out animate-in fade-in slide-in-from-bottom-2 ${isMe
+                    ? 'self-end bg-gradient-to-br from-indigo-500 to-indigo-600 text-white rounded-br-none shadow-lg shadow-indigo-600/10'
+                    : 'self-start bg-white/5 border border-white/10 text-slate-100 rounded-bl-none'
+                    }`;
+
+                // Show sender name if received
+                const contentText = msg.message || msg.text || '';
+                const nameHeader = isMe ? '' : `<strong class="text-[10px] text-indigo-300 block mb-0.5">${msg.sender}</strong>`;
+
+                const timeStr = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+                bubble.innerHTML = `
+          ${nameHeader}
+          <div>${contentText}</div>
+          <span class="text-[9px] block text-right mt-1 opacity-60 ${isMe ? 'text-white' : 'text-slate-400'}">${timeStr}</span>
+        `;
+
+                messagesContainer.appendChild(bubble);
+            });
+
+            // Auto scroll to bottom
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // Add a local notification helper
+        function showSystemLog(text) {
+            const log = document.createElement('div');
+            log.className = 'self-center text-[10px] text-slate-400 bg-white/5 px-3 py-1 rounded-full border border-white/10';
+            log.textContent = text;
+            messagesContainer.appendChild(log);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // POST Message
+        async function sendMessage(sender, reciever, text) {
+            if (!text.trim()) return;
+
+            try {
+                const response = await fetch('/api/message', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sender, reciever, text })
+                });
+
+                if (response.ok) {
+                    messageInput.value = '';
+                    const savedMsg = await response.json();
+                    // Immediately display our own message locally (if not polling yet)
+                    displayMessages([savedMsg]);
+                } else {
+                    console.error("Failed to send message:", await response.text());
+                }
+            } catch (err) {
+                console.error("Error sending message:", err);
+            }
+        }
+
+        // Submit handler
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const sender = usernameInput.value.trim();
+            const reciever = recieverInput.value.trim();
+            const text = messageInput.value.trim();
+
+            if (sender && reciever && text) {
+                sendMessage(sender, reciever, text);
+            } else {
+                alert("Please set Sender, Reciever, and type a message!");
+            }
+        });
+
+        // ==========================================
+        // Polling Implementations (Stubs to complete on feature branch)
+        // ==========================================
+
+        let shortPollTimer = null;
+        let isLongPollingActive = false;
+
+        function stopActivePolling() {
+            if (shortPollTimer) {
+                clearInterval(shortPollTimer);
+                shortPollTimer = null;
+            }
+            isLongPollingActive = false;
+            statusIndicator.textContent = "Mode: Polling Disabled";
+        }
+
+        function startShortPolling() {
+            stopActivePolling();
+            statusIndicator.textContent = "Mode: Short Polling (3s)";
+            showSystemLog("Started Short Polling...");
+
+            // TODO: Implement the short polling setInterval fetching here
+        }
+
+        async function startLongPolling() {
+            stopActivePolling();
+            statusIndicator.textContent = "Mode: Long Polling";
+            isLongPollingActive = true;
+            showSystemLog("Started Long Polling...");
+
+            // TODO: Implement the recursive polling fetch call loop here
+        }
+
+        // Toggle Listeners
+        document.querySelectorAll('input[name="pollingMode"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                const value = e.target.value;
+                if (value === 'short') {
+                    startShortPolling();
+                } else if (value === 'long') {
+                    startLongPolling();
+                } else {
+                    stopActivePolling();
+                    showSystemLog("Polling stopped.");
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>
