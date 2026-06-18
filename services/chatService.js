@@ -10,4 +10,7 @@ const sendMessage = async (sender, reciever, message) => {
   return await Message.create(newMessage);
 };
 
-module.exports = { sendMessage };
+const getMessagesSince = async (timestamp) => {
+  return await Message.find({ timestamp: { $gt: timestamp } });
+};
+module.exports = { sendMessage, getMessagesSince };

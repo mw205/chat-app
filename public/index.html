@@ -164,7 +164,7 @@
             if (!text.trim()) return;
 
             try {
-                const response = await fetch('/api/message', {
+                const response = await fetch('/api/chat/message', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ sender, reciever, text })
@@ -218,7 +218,17 @@
             statusIndicator.textContent = "Mode: Short Polling (3s)";
             showSystemLog("Started Short Polling...");
 
-            // TODO: Implement the short polling setInterval fetching here
+            shortPollTimer = setInterval(async () => {
+                try {
+                    const res = await fetch(`/api/chat/messages?since=${lastTimestamp}`)
+                    if (res.ok) {
+                        const newMessages = await res.json();
+                        displayMessages(newMessages);
+                    }
+                } catch (error) {
+                    console.error("Short polling error: ", error);
+                }
+            }, 3000);
         }
 
         async function startLongPolling() {
@@ -227,7 +237,26 @@
             isLongPollingActive = true;
             showSystemLog("Started Long Polling...");
 
-            // TODO: Implement the recursive polling fetch call loop here
+            async function poll() {
+                if (!isLongPollingActive) return;
+
+                try {
+                    const res = await fetch(`/api/chat/messages/long?since=${lastTimestamp}`);
+                    if (res.status === 200) {
+                        const newMsgs = await res.json();
+                        displayMessages(newMsgs);
+                    }
+                } catch (err) {
+                    console.error('Long poll error:', err);
+                    // Wait before retry if server goes down
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+                }
+
+                // Recursive call
+                poll();
+            }
+
+            poll();
         }
 
         // Toggle Listeners
